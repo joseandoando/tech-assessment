@@ -1,0 +1,24 @@
+services:
+  tools:
+    build:
+      context: .
+      dockerfile: tools/Dockerfile
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - npm-cache:/root/.npm
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      CI: "true"
+
+  floci:
+    image: floci/floci-gcp:latest
+    ports:
+      - "4588:4588"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      FLOCI_GCP_HOST: "0.0.0.0"
+
+volumes:
+  npm-cache:
