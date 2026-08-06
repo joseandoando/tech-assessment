@@ -18,7 +18,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      FLOCI_GCP_HOST: "0.0.0.0"
+      FLOCI_GCP_HOSTNAME: "0.0.0.0"
+      FLOCI_GCP_BASE_URL: "http://floci:4588"
 
 volumes:
   npm-cache:
