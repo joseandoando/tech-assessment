@@ -1,0 +1,153 @@
+name: DevOps CI
+
+on:
+  pull_request:
+    paths:
+      - "devops/homework/starter/**"
+      - ".github/workflows/devops-ci.yml"
+  push:
+    branches:
+      - feature/devops-solution
+    paths:
+      - "devops/homework/starter/**"
+      - ".github/workflows/devops-ci.yml"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  WORKDIR: devops/homework/starter
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      orders: ${{ steps.changes.outputs.orders }}
+      inventory: ${{ steps.changes.outputs.inventory }}
+      notifications: ${{ steps.changes.outputs.notifications }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect affected services
+        id: changes
+        working-directory: ${{ env.WORKDIR }}
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+
+          ./scripts/detect-changes.sh "$BASE" "${{ github.sha }}"
+
+  test:
+    needs: detect
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        working-directory: ${{ env.WORKDIR }}
+        run: make test
+
+      - name: Run build
+        working-directory: ${{ env.WORKDIR }}
+        run: make build
+
+  build-orders:
+    needs: [detect, test]
+    if: needs.detect.outputs.orders == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push orders
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: devops/homework/starter
+          file: devops/homework/starter/services/orders/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/orders:${{ github.sha }}
+
+      - name: Show immutable image
+        run: echo "ghcr.io/${{ github.repository_owner }}/orders@${{ steps.build.outputs.digest }}"
+
+  build-inventory:
+    needs: [detect, test]
+    if: needs.detect.outputs.inventory == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push inventory
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: devops/homework/starter
+          file: devops/homework/starter/services/inventory/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/inventory:${{ github.sha }}
+
+      - name: Show immutable image
+        run: echo "ghcr.io/${{ github.repository_owner }}/inventory@${{ steps.build.outputs.digest }}"
+
+  build-notifications:
+    needs: [detect, test]
+    if: needs.detect.outputs.notifications == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push notifications
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: devops/homework/starter
+          file: devops/homework/starter/services/notifications/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/notifications:${{ github.sha }}
+
+      - name: Show immutable image
+        run: echo "ghcr.io/${{ github.repository_owner }}/notifications@${{ steps.build.outputs.digest }}"
