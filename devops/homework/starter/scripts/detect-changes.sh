@@ -35,7 +35,7 @@ while IFS= read -r file; do
       inventory=true
       notifications=true
       ;;
-    package.json|package-lock.json|tsconfig.json)
+    package.json|package-lock.json|tsconfig.json|terraform/*)
       orders=true
       inventory=true
       notifications=true
