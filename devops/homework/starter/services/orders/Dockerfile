@@ -21,3 +21,4 @@ USER node
 EXPOSE 8080
 
 CMD ["npm", "run", "start", "-w", "@aceup/orders-service"]
+# differential CI validation
