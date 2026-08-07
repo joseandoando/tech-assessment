@@ -72,6 +72,10 @@ jobs:
         working-directory: ${{ env.WORKDIR }}
         run: make build
 
+      - name: Run security and IaC checks
+        working-directory: ${{ env.WORKDIR }}
+        run: make security-check
+
   build-orders:
     needs: [detect, test]
     if: needs.detect.outputs.orders == 'true'
