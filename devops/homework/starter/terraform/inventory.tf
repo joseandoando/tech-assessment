@@ -5,7 +5,7 @@ variable "inventory_image" {
 }
 
 resource "google_cloud_run_v2_service" "inventory" {
-  name                = "staging-inventory"
+  name                = "${var.environment}-inventory"
   location            = "us-central1"
   deletion_protection = false
   ingress             = "INGRESS_TRAFFIC_ALL"
