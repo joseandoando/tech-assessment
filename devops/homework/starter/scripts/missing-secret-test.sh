@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+IMAGE="${INVENTORY_IMAGE:-aceup/inventory:test}"
+NETWORK="${DOCKER_NETWORK:-aceup-devops}"
+
 echo "Testing missing-secret failure..."
+
+docker compose up -d floci >/dev/null
 
 LOG_FILE=$(mktemp)
 trap 'rm -f "$LOG_FILE"' EXIT
 
 set +e
-docker compose run --rm \
+docker run --rm \
+  --network "$NETWORK" \
+  -e GCP_PROJECT_ID=floci-local \
+  -e SECRET_MANAGER_EMULATOR_HOST=floci:4588 \
   -e INVENTORY_API_TOKEN_SECRET_ID=secret-that-does-not-exist \
-  inventory >"$LOG_FILE" 2>&1
+  "$IMAGE" >"$LOG_FILE" 2>&1
 EXIT_CODE=$?
 set -e
 

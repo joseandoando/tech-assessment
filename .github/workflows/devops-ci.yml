@@ -161,3 +161,64 @@ jobs:
 
       - name: Show immutable image
         run: echo "ghcr.io/${{ github.repository_owner }}/notifications@${{ steps.build.outputs.digest }}"
+
+  staging:
+    needs: [detect, test, build-orders, build-inventory, build-notifications]
+    if: >-
+      always() &&
+      needs.detect.result == 'success' &&
+      needs.test.result == 'success' &&
+      (needs.build-orders.result == 'success' || needs.build-orders.result == 'skipped') &&
+      (needs.build-inventory.result == 'success' || needs.build-inventory.result == 'skipped') &&
+      (needs.build-notifications.result == 'success' || needs.build-notifications.result == 'skipped')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select immutable images
+        id: images
+        shell: bash
+        run: |
+          ORDERS_IMAGE="ghcr.io/joseandoando/orders@sha256:58a5805ab11b9b01527a6db204ed8a683472118912a8f211af9928870b80f688"
+          INVENTORY_IMAGE="ghcr.io/joseandoando/inventory@sha256:d487c1491cdbf15a6bbceb7d4023a3aa88807e53fce67af540275a27dda010fb"
+          NOTIFICATIONS_IMAGE="ghcr.io/joseandoando/notifications@sha256:51ecf8c3bea5047d7b5404331eab9c3d5c3d64fb3a3198594e10cc2fe165f7d6"
+
+          if [[ "${{ needs.detect.outputs.orders }}" == "true" ]]; then
+            ORDERS_IMAGE="ghcr.io/${{ github.repository_owner }}/orders@${{ needs.build-orders.outputs.digest }}"
+          fi
+          if [[ "${{ needs.detect.outputs.inventory }}" == "true" ]]; then
+            INVENTORY_IMAGE="ghcr.io/${{ github.repository_owner }}/inventory@${{ needs.build-inventory.outputs.digest }}"
+          fi
+          if [[ "${{ needs.detect.outputs.notifications }}" == "true" ]]; then
+            NOTIFICATIONS_IMAGE="ghcr.io/${{ github.repository_owner }}/notifications@${{ needs.build-notifications.outputs.digest }}"
+          fi
+
+          {
+            echo "orders=$ORDERS_IMAGE"
+            echo "inventory=$INVENTORY_IMAGE"
+            echo "notifications=$NOTIFICATIONS_IMAGE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Deploy staging to floci and run integration tests
+        working-directory: ${{ env.WORKDIR }}
+        env:
+          AFFECTED_ORDERS: ${{ needs.detect.outputs.orders }}
+          AFFECTED_INVENTORY: ${{ needs.detect.outputs.inventory }}
+          AFFECTED_NOTIFICATIONS: ${{ needs.detect.outputs.notifications }}
+          ORDERS_IMAGE: ${{ steps.images.outputs.orders }}
+          INVENTORY_IMAGE: ${{ steps.images.outputs.inventory }}
+          NOTIFICATIONS_IMAGE: ${{ steps.images.outputs.notifications }}
+        run: make staging-test
+
+      - name: Show deployed images
+        run: |
+          echo "orders=${{ steps.images.outputs.orders }}"
+          echo "inventory=${{ steps.images.outputs.inventory }}"
+          echo "notifications=${{ steps.images.outputs.notifications }}"
+
+      - name: Cleanup emulator
+        if: always()
+        working-directory: ${{ env.WORKDIR }}
+        run: docker compose down -v

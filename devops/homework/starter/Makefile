@@ -1,4 +1,4 @@
-.PHONY: tools test build integration-test missing-secret-test floci-up floci-down
+.PHONY: tools test build integration-test missing-secret-test staging-test floci-up floci-down
 
 tools:
 	docker compose build tools
@@ -14,6 +14,9 @@ integration-test:
 
 missing-secret-test:
 	./scripts/missing-secret-test.sh
+
+staging-test:
+	./scripts/staging-test.sh
 
 floci-up:
 	docker compose up -d floci
