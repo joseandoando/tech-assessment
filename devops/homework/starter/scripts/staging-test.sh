@@ -38,6 +38,9 @@ done
 echo "Initializing Terraform..."
 run_tf 'terraform init -input=false'
 
+echo "Selecting isolated staging Terraform workspace..."
+run_tf 'terraform workspace select staging >/dev/null 2>&1 || terraform workspace new staging'
+
 echo "Enabling Cloud Run and Secret Manager APIs..."
 run_tf 'terraform apply -auto-approve -input=false -target=google_project_service.cloud_run -target=google_project_service.secret_manager'
 
@@ -49,27 +52,27 @@ docker compose run --rm \
   -e TF_VAR_orders_image="$BASE_ORDERS_IMAGE" \
   -e TF_VAR_inventory_image="$BASE_INVENTORY_IMAGE" \
   -e TF_VAR_notifications_image="$BASE_NOTIFICATIONS_IMAGE" \
-  tools -lc 'cd terraform && terraform apply -auto-approve -input=false -var="environment=staging"'
+  tools -lc 'cd terraform && terraform workspace select staging >/dev/null && terraform apply -auto-approve -input=false -var="environment=staging"'
 
 if [ "$AFFECTED_INVENTORY" = "true" ]; then
   echo "Differential deploy: inventory -> $INVENTORY_IMAGE"
   docker compose run --rm \
     -e TF_VAR_inventory_image="$INVENTORY_IMAGE" \
-    tools -lc 'cd terraform && terraform apply -auto-approve -input=false -var="environment=staging" -target=google_cloud_run_v2_service.inventory'
+    tools -lc 'cd terraform && terraform workspace select staging >/dev/null && terraform apply -auto-approve -input=false -var="environment=staging" -target=google_cloud_run_v2_service.inventory'
 fi
 
 if [ "$AFFECTED_NOTIFICATIONS" = "true" ]; then
   echo "Differential deploy: notifications -> $NOTIFICATIONS_IMAGE"
   docker compose run --rm \
     -e TF_VAR_notifications_image="$NOTIFICATIONS_IMAGE" \
-    tools -lc 'cd terraform && terraform apply -auto-approve -input=false -var="environment=staging" -target=google_cloud_run_v2_service.notifications'
+    tools -lc 'cd terraform && terraform workspace select staging >/dev/null && terraform apply -auto-approve -input=false -var="environment=staging" -target=google_cloud_run_v2_service.notifications'
 fi
 
 if [ "$AFFECTED_ORDERS" = "true" ]; then
   echo "Differential deploy: orders -> $ORDERS_IMAGE"
   docker compose run --rm \
     -e TF_VAR_orders_image="$ORDERS_IMAGE" \
-    tools -lc 'cd terraform && terraform apply -auto-approve -input=false -var="environment=staging" -target=google_cloud_run_v2_service.orders'
+    tools -lc 'cd terraform && terraform workspace select staging >/dev/null && terraform apply -auto-approve -input=false -var="environment=staging" -target=google_cloud_run_v2_service.orders'
 fi
 
 echo "Running missing-secret negative test..."
