@@ -21,5 +21,47 @@ services:
       FLOCI_GCP_HOSTNAME: "0.0.0.0"
       FLOCI_GCP_BASE_URL: "http://floci:4588"
 
+  inventory:
+    image: aceup/inventory:test
+    depends_on:
+      floci:
+        condition: service_started
+    ports:
+      - "8081:8081"
+    environment:
+      PORT: "8081"
+      GCP_PROJECT_ID: "floci-local"
+      SECRET_MANAGER_EMULATOR_HOST: "floci:4588"
+
+  notifications:
+    image: aceup/notifications:test
+    depends_on:
+      floci:
+        condition: service_started
+    ports:
+      - "8082:8082"
+    environment:
+      PORT: "8082"
+      GCP_PROJECT_ID: "floci-local"
+      SECRET_MANAGER_EMULATOR_HOST: "floci:4588"
+
+  orders:
+    image: aceup/orders:test
+    depends_on:
+      floci:
+        condition: service_started
+      inventory:
+        condition: service_started
+      notifications:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      GCP_PROJECT_ID: "floci-local"
+      SECRET_MANAGER_EMULATOR_HOST: "floci:4588"
+      INVENTORY_BASE_URL: "http://inventory:8081"
+      NOTIFICATIONS_BASE_URL: "http://notifications:8082"
+
 volumes:
   npm-cache:
