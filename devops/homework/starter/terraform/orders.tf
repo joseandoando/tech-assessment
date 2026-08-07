@@ -5,7 +5,7 @@ variable "orders_image" {
 }
 
 resource "google_cloud_run_v2_service" "orders" {
-  name                = "staging-orders"
+  name                = "${var.environment}-orders"
   location            = "us-central1"
   deletion_protection = false
   ingress             = "INGRESS_TRAFFIC_ALL"
@@ -45,12 +45,12 @@ resource "google_cloud_run_v2_service" "orders" {
 
       env {
         name  = "INVENTORY_BASE_URL"
-        value = "http://floci:4588/run/v2/projects/floci-local/locations/us-central1/services/staging-inventory"
+        value = "http://floci:4588/run/v2/projects/floci-local/locations/us-central1/services/${var.environment}-inventory"
       }
 
       env {
         name  = "NOTIFICATIONS_BASE_URL"
-        value = "http://floci:4588/run/v2/projects/floci-local/locations/us-central1/services/staging-notifications"
+        value = "http://floci:4588/run/v2/projects/floci-local/locations/us-central1/services/${var.environment}-notifications"
       }
     }
   }
@@ -58,8 +58,6 @@ resource "google_cloud_run_v2_service" "orders" {
   depends_on = [
     google_project_service.cloud_run,
     google_project_service.secret_manager,
-    google_cloud_run_v2_service.inventory,
-    google_cloud_run_v2_service.notifications,
   ]
 }
 
