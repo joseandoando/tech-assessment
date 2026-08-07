@@ -1,4 +1,4 @@
-.PHONY: tools test build integration-test missing-secret-test staging-test production-test floci-up floci-down
+.PHONY: tools test build security-check integration-test missing-secret-test staging-test production-test floci-up floci-down
 
 tools:
 	docker compose build tools
@@ -8,6 +8,9 @@ test:
 
 build:
 	docker compose run --rm tools scripts/build.sh
+
+security-check:
+	docker compose run --rm tools scripts/security-check.sh
 
 integration-test:
 	docker compose run --rm tools scripts/integration-test.sh
@@ -19,7 +22,7 @@ staging-test:
 	./scripts/staging-test.sh
 
 production-test:
-	bash scripts/production-test.sh
+	./scripts/production-test.sh
 
 floci-up:
 	docker compose up -d floci
