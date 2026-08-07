@@ -5,7 +5,7 @@ variable "notifications_image" {
 }
 
 resource "google_cloud_run_v2_service" "notifications" {
-  name                = "staging-notifications"
+  name                = "${var.environment}-notifications"
   location            = "us-central1"
   deletion_protection = false
   ingress             = "INGRESS_TRAFFIC_ALL"
