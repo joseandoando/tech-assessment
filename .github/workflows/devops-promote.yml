@@ -1,0 +1,88 @@
+name: Promote DevOps to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_run_id:
+        description: "Successful DevOps CI run ID whose tested image set should be promoted"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  WORKDIR: devops/homework/starter
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download tested staging image set
+        uses: actions/download-artifact@v4
+        with:
+          name: staging-images
+          path: .promotion
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.staging_run_id }}
+
+      - name: Validate promotion source
+        id: images
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE=.promotion/staging-images.env
+          test -f "$FILE"
+
+          ORDERS_IMAGE=$(grep '^ORDERS_IMAGE=' "$FILE" | cut -d= -f2-)
+          INVENTORY_IMAGE=$(grep '^INVENTORY_IMAGE=' "$FILE" | cut -d= -f2-)
+          NOTIFICATIONS_IMAGE=$(grep '^NOTIFICATIONS_IMAGE=' "$FILE" | cut -d= -f2-)
+          SOURCE_RUN_ID=$(grep '^SOURCE_RUN_ID=' "$FILE" | cut -d= -f2-)
+          SOURCE_SHA=$(grep '^SOURCE_SHA=' "$FILE" | cut -d= -f2-)
+
+          if [[ "$SOURCE_RUN_ID" != "${{ inputs.staging_run_id }}" ]]; then
+            echo "Downloaded artifact does not belong to the requested staging run"
+            exit 1
+          fi
+
+          for image in "$ORDERS_IMAGE" "$INVENTORY_IMAGE" "$NOTIFICATIONS_IMAGE"; do
+            if ! [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]; then
+              echo "Refusing promotion of non-immutable image: $image"
+              exit 1
+            fi
+          done
+
+          {
+            echo "orders=$ORDERS_IMAGE"
+            echo "inventory=$INVENTORY_IMAGE"
+            echo "notifications=$NOTIFICATIONS_IMAGE"
+            echo "source_sha=$SOURCE_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Promote exact staged digests and test production
+        working-directory: ${{ env.WORKDIR }}
+        env:
+          ORDERS_IMAGE: ${{ steps.images.outputs.orders }}
+          INVENTORY_IMAGE: ${{ steps.images.outputs.inventory }}
+          NOTIFICATIONS_IMAGE: ${{ steps.images.outputs.notifications }}
+        run: make production-test
+
+      - name: Promotion summary
+        run: |
+          echo "Promoted staging run ${{ inputs.staging_run_id }}"
+          echo "Source commit: ${{ steps.images.outputs.source_sha }}"
+          echo "orders=${{ steps.images.outputs.orders }}"
+          echo "inventory=${{ steps.images.outputs.inventory }}"
+          echo "notifications=${{ steps.images.outputs.notifications }}"
+
+      - name: Cleanup emulator
+        if: always()
+        working-directory: ${{ env.WORKDIR }}
+        run: docker compose down -v
