@@ -18,8 +18,14 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      FLOCI_GCP_HOSTNAME: "0.0.0.0"
+      FLOCI_GCP_HOSTNAME: "floci"
       FLOCI_GCP_BASE_URL: "http://floci:4588"
+      FLOCI_GCP_SERVICES_DOCKER_NETWORK: "aceup-devops"
+    networks:
+      default:
+        aliases:
+          - localhost.floci.io
+          - container.localhost.floci.io
 
   inventory:
     image: aceup/inventory:test
@@ -65,3 +71,7 @@ services:
 
 volumes:
   npm-cache:
+
+networks:
+  default:
+    name: aceup-devops
