@@ -19,7 +19,7 @@ staging-test:
 	./scripts/staging-test.sh
 
 production-test:
-	./scripts/production-test.sh
+	bash scripts/production-test.sh
 
 floci-up:
 	docker compose up -d floci
