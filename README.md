@@ -1,6 +1,6 @@
 # AceUp DevSecOps / Cloud Engineer Assessment
 
-[![DevOps CI](https://github.com/joseandoando/tech-assessment/actions/workflows/devops-ci.yml/badge.svg?branch=feature/devops-solution)](https://github.com/joseandoando/tech-assessment/actions/workflows/devops-ci.yml)
+[![DevOps CI](https://github.com/joseandoando/tech-assessment/actions/workflows/devops-ci.yml/badge.svg?branch=main)](https://github.com/joseandoando/tech-assessment/actions/workflows/devops-ci.yml)
 
 This fork contains my solution to the AceUp differential-delivery DevSecOps homework.
 
