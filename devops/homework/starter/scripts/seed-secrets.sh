@@ -3,8 +3,13 @@ set -euo pipefail
 
 BASE_URL="${FLOCI_URL:-http://floci:4588}"
 PROJECT_ID="${GCP_PROJECT_ID:-floci-local}"
-INVENTORY_TOKEN="${INVENTORY_API_TOKEN_VALUE:-inventory-local-token}"
-NOTIFICATIONS_TOKEN="${NOTIFICATIONS_API_TOKEN_VALUE:-notifications-local-token}"
+
+random_token() {
+  head -c 32 /dev/urandom | base64 | tr -d '\n'
+}
+
+INVENTORY_TOKEN="${INVENTORY_API_TOKEN_VALUE:-$(random_token)}"
+NOTIFICATIONS_TOKEN="${NOTIFICATIONS_API_TOKEN_VALUE:-$(random_token)}"
 
 seed_secret() {
   local secret_id="$1"
