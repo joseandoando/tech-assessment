@@ -6,3 +6,8 @@ dist/
 !.env.example
 .DS_Store
 coverage/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*

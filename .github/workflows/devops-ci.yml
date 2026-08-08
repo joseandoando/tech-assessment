@@ -1,0 +1,246 @@
+name: DevOps CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "devops/homework/starter/**"
+      - ".github/workflows/devops-ci.yml"
+  push:
+    branches:
+      - feature/devops-solution
+    paths:
+      - "devops/homework/starter/**"
+      - ".github/workflows/devops-ci.yml"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  WORKDIR: devops/homework/starter
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      orders: ${{ steps.changes.outputs.orders }}
+      inventory: ${{ steps.changes.outputs.inventory }}
+      notifications: ${{ steps.changes.outputs.notifications }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect affected services
+        id: changes
+        working-directory: ${{ env.WORKDIR }}
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            {
+              echo "orders=true"
+              echo "inventory=true"
+              echo "notifications=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+
+          ./scripts/detect-changes.sh "$BASE" "${{ github.sha }}"
+
+  test:
+    needs: detect
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        working-directory: ${{ env.WORKDIR }}
+        run: make test
+
+      - name: Run build
+        working-directory: ${{ env.WORKDIR }}
+        run: make build
+
+      - name: Run security and IaC checks
+        working-directory: ${{ env.WORKDIR }}
+        run: make security-check
+
+  build-orders:
+    needs: [detect, test]
+    if: needs.detect.outputs.orders == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push orders
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: devops/homework/starter
+          file: devops/homework/starter/services/orders/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/orders:${{ github.sha }}
+
+      - name: Show immutable image
+        run: echo "ghcr.io/${{ github.repository_owner }}/orders@${{ steps.build.outputs.digest }}"
+
+  build-inventory:
+    needs: [detect, test]
+    if: needs.detect.outputs.inventory == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push inventory
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: devops/homework/starter
+          file: devops/homework/starter/services/inventory/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/inventory:${{ github.sha }}
+
+      - name: Show immutable image
+        run: echo "ghcr.io/${{ github.repository_owner }}/inventory@${{ steps.build.outputs.digest }}"
+
+  build-notifications:
+    needs: [detect, test]
+    if: needs.detect.outputs.notifications == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push notifications
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: devops/homework/starter
+          file: devops/homework/starter/services/notifications/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/notifications:${{ github.sha }}
+
+      - name: Show immutable image
+        run: echo "ghcr.io/${{ github.repository_owner }}/notifications@${{ steps.build.outputs.digest }}"
+
+  staging:
+    needs: [detect, test, build-orders, build-inventory, build-notifications]
+    if: >-
+      always() &&
+      needs.detect.result == 'success' &&
+      needs.test.result == 'success' &&
+      (needs.build-orders.result == 'success' || needs.build-orders.result == 'skipped') &&
+      (needs.build-inventory.result == 'success' || needs.build-inventory.result == 'skipped') &&
+      (needs.build-notifications.result == 'success' || needs.build-notifications.result == 'skipped')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select immutable images
+        id: images
+        shell: bash
+        run: |
+          ORDERS_IMAGE="ghcr.io/joseandoando/orders@sha256:58a5805ab11b9b01527a6db204ed8a683472118912a8f211af9928870b80f688"
+          INVENTORY_IMAGE="ghcr.io/joseandoando/inventory@sha256:d487c1491cdbf15a6bbceb7d4023a3aa88807e53fce67af540275a27dda010fb"
+          NOTIFICATIONS_IMAGE="ghcr.io/joseandoando/notifications@sha256:51ecf8c3bea5047d7b5404331eab9c3d5c3d64fb3a3198594e10cc2fe165f7d6"
+
+          if [[ "${{ needs.detect.outputs.orders }}" == "true" ]]; then
+            ORDERS_IMAGE="ghcr.io/${{ github.repository_owner }}/orders@${{ needs.build-orders.outputs.digest }}"
+          fi
+          if [[ "${{ needs.detect.outputs.inventory }}" == "true" ]]; then
+            INVENTORY_IMAGE="ghcr.io/${{ github.repository_owner }}/inventory@${{ needs.build-inventory.outputs.digest }}"
+          fi
+          if [[ "${{ needs.detect.outputs.notifications }}" == "true" ]]; then
+            NOTIFICATIONS_IMAGE="ghcr.io/${{ github.repository_owner }}/notifications@${{ needs.build-notifications.outputs.digest }}"
+          fi
+
+          {
+            echo "orders=$ORDERS_IMAGE"
+            echo "inventory=$INVENTORY_IMAGE"
+            echo "notifications=$NOTIFICATIONS_IMAGE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Deploy staging to floci and run integration tests
+        working-directory: ${{ env.WORKDIR }}
+        env:
+          AFFECTED_ORDERS: ${{ needs.detect.outputs.orders }}
+          AFFECTED_INVENTORY: ${{ needs.detect.outputs.inventory }}
+          AFFECTED_NOTIFICATIONS: ${{ needs.detect.outputs.notifications }}
+          ORDERS_IMAGE: ${{ steps.images.outputs.orders }}
+          INVENTORY_IMAGE: ${{ steps.images.outputs.inventory }}
+          NOTIFICATIONS_IMAGE: ${{ steps.images.outputs.notifications }}
+        run: make staging-test
+
+      - name: Record tested image set
+        shell: bash
+        run: |
+          cat > staging-images.env <<EOF
+          ORDERS_IMAGE=${{ steps.images.outputs.orders }}
+          INVENTORY_IMAGE=${{ steps.images.outputs.inventory }}
+          NOTIFICATIONS_IMAGE=${{ steps.images.outputs.notifications }}
+          SOURCE_RUN_ID=${{ github.run_id }}
+          SOURCE_SHA=${{ github.sha }}
+          EOF
+
+      - name: Upload tested image set
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-images
+          path: staging-images.env
+          retention-days: 7
+
+      - name: Show deployed images
+        run: |
+          echo "orders=${{ steps.images.outputs.orders }}"
+          echo "inventory=${{ steps.images.outputs.inventory }}"
+          echo "notifications=${{ steps.images.outputs.notifications }}"
+
+      - name: Cleanup emulator
+        if: always()
+        working-directory: ${{ env.WORKDIR }}
+        run: docker compose down -v
