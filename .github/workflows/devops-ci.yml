@@ -8,7 +8,7 @@ on:
       - ".github/workflows/devops-ci.yml"
   push:
     branches:
-      - feature/devops-solution
+      - main
     paths:
       - "devops/homework/starter/**"
       - ".github/workflows/devops-ci.yml"
